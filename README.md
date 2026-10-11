@@ -36,6 +36,8 @@ FCP v0.3-draft 柜台交易协议的**单一事实源仓库**：协议规格（f
 
 发布顺序：**先 `flexbin` 后 `fcp-proto`**（`fcp-proto` 依赖已发布到 registry 的 `flexbin`）。
 
+> 仓库当前为**私有**：crates.io 发布会使源码公开，暂缓——私有阶段消费一律走 git tag，开源后再切 registry 依赖。
+
 ## 消费方式
 
 ```toml
@@ -45,6 +47,14 @@ fcp-proto = { git = "https://github.com/xinchentechnote/fcp.git", tag = "v0.3.0"
 ```
 
 同一 tag 保证两个 crate 的自洽快照；正式发布 crates.io 后切换为 `version = "0.3"` 依赖。
+
+**私有仓库的拉取凭证**（`flexbin`/`fcp-proto` 依赖 URL 为 https）：
+
+- 本地：`rust/.cargo/config.toml` 已设 `git-fetch-with-cli = true`，走系统 git 凭证（osxkeychain）；
+  若本地惯用 SSH，可加 `git config --global url."git@github.com:xinchentechnote/fcp.git".insteadOf "https://github.com/xinchentechnote/fcp.git"`
+- CI（如 flex-bin 的 rust-ci）：runner 无凭证，匿名拉取 404——以对该仓库只读的 fine-grained PAT
+  配置 repo secret（flex-bin 用 `FCP_READ_TOKEN`），checkout 后执行
+  `git config --global url."https://x-access-token:${{ secrets.FCP_READ_TOKEN }}@github.com/xinchentechnote/fcp.git".insteadOf "https://github.com/xinchentechnote/fcp.git"`
 
 ## 版本
 
