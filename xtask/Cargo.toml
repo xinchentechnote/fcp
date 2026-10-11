@@ -1,0 +1,11 @@
+[package]
+name = "xtask"
+description = "开发任务：check-fbdl 对拍 / 基准"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+fcp-proto = { path = "../fcp-proto", version = "0.3.0" }
+flexbin = { path = "../flexbin", version = "0.3.0" }

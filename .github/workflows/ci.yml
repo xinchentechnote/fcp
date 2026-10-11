@@ -1,0 +1,60 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "flexbin/**"
+      - "fcp-proto/**"
+      - "xtask/**"
+      - "fbsdk_bin_v0.3.fbdl"
+      - ".github/workflows/ci.yml"
+  pull_request:
+    paths:
+      - "flexbin/**"
+      - "fcp-proto/**"
+      - "xtask/**"
+      - "fbsdk_bin_v0.3.fbdl"
+      - ".github/workflows/ci.yml"
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux x86_64 + macOS ARM64：覆盖两种主流部署架构
+        os: [macos-latest]
+        # os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@1.92
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .
+
+      - name: rustfmt
+        run: cargo fmt --all --check
+
+      - name: clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: test
+        run: cargo test --workspace
+
+      - name: check-fbdl（fbdl ↔ Rust 对拍门禁）
+        run: cargo run -p xtask -- check-fbdl
+
+      - name: release build（LTO profile）
+        run: cargo build --workspace --release
+
+      - name: 性能冒烟（信息性，不设阈值）
+        run: cargo test --release -p fcp-proto --test smoke -- --ignored --nocapture

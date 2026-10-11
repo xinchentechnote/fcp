@@ -1,0 +1,8 @@
+[package]
+name = "flexbin"
+description = "FlexBin v1.0-draft2 二进制协议编码核心（成帧 / TLV / FastPath / CRC-32C）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

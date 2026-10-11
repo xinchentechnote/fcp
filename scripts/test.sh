@@ -1,0 +1,25 @@
+#!/bin/sh
+# 本地全量验证：fmt / clippy / 单测+集成测 / fbdl 对拍 /（可选 --smoke）性能冒烟
+# 与 GitHub Actions ci 执行同一套检查
+set -eu
+cd "$(dirname "$0")/.."
+
+echo "=== 1/5 rustfmt ==="
+cargo fmt --all --check
+
+echo "=== 2/5 clippy ==="
+cargo clippy --workspace --all-targets -- -D warnings
+
+echo "=== 3/5 cargo test ==="
+cargo test --workspace
+
+echo "=== 4/5 check-fbdl（DSL ↔ Rust 对拍） ==="
+cargo run -p xtask -- check-fbdl
+
+if [ "${1:-}" = "--smoke" ]; then
+    echo "=== 5/5 性能冒烟（信息性输出，不设阈值） ==="
+    cargo test --release -p fcp-proto --test smoke -- --ignored --nocapture
+else
+    echo "=== 5/5 跳过性能冒烟（--smoke 开启） ==="
+fi
+echo "ALL GREEN"

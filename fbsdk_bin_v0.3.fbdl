@@ -1,0 +1,416 @@
+// FB-SDK（FlexBin 柜台交易 SDK 协议）二进制 DSL（注册表驱动版）
+// 文件后缀 .fbdl = FlexBin Definition Language（区别于 reference/*.pdsl——后者为 SBE 协议专用 DSL）
+// 基于 counter-sdk-protocol.md v0.3-draft，底层编码为 FlexBin v1.0-draft2（design.md）
+//
+// 相对 reference/*.pdsl（sse_bin / szse_bin，SBE DSL）语法的扩展：
+//   1. options.Varint = "leb128"        —— Tag / Length / schema_id 等 varint 字段为 LEB128 编码
+//   2. FieldRegistry                     —— 统一字段注册表：tag / type / name 全局唯一定义，
+//                                          与 counter-sdk-protocol.md §11.1 严格一致；
+//                                          消息体内仅按名引用（引用行可覆写文档注释）；
+//                                          演进规则：tag 永不复用、type 不得变更（FlexBin §13）
+//   3. @fastpath(schema_id, schema_version, block_length) / @tlv 包注解
+//                                        —— 声明消息编码模式与 FastPath 布局参数；
+//                                          FastPath 体前缀（block_length u16 + schema_version u16 +
+//                                          presence_bitmap u32，容量冻结 4 字节）由注解生成，
+//                                          填充字节在消息体内显式声明为 uint8[N]，必须写 0
+//   3a. @optional(bitN) 字段注解          —— FastPath optional 字段的 presence bitmap 位分配
+//                                          （bitN 按 optional 字段出现顺序从 0 分配；缺省值见注册表文档）
+//   4. decimal 原语                      —— FlexBin DECIMAL：i64 mantissa + i8 scale，共 9 字节
+//   5. object Packet { ... }             —— FlexBin OBJECT；Packet[] 为 ARRAY<Packet>
+//                                          （payload = element_type + count + 逐元素，变长元素各自带 varint length）
+//   6. @optional(Flags, N)               —— Header.flags 第 N 位为 1 时该字段存在
+//   7. @lengthOf(Context, Body)          —— 长度字段覆盖多个区段
+//   8. bool 原语                         —— 单字节，严格 0/1
+
+options {
+    WireFormat = "flexbin-1.0";
+    LittleEndian = true;
+    Varint = "leb128";
+    StringPrefixLenType = varint;     // STRING_UTF8 / BYTES 的 length 为 varint
+    ArrayPrefixLenType = varint;      // ARRAY 总 length 为 varint
+    JavaPackage = "com.finproto.fbsdk.bin.messages";
+    GoPackage = "fbsdk_bin";
+    GoModule = "github.com/xinchentechnote/fin-proto-go/fbsdk-bin/messages";
+}
+
+MetaData FbTypes {
+    decimal price `价格：value = mantissa × 10^scale`,
+    int64 quantity `数量（股）`,
+    uint64 ntime `时间戳：UTC 1970 纪元纳秒`,
+}
+
+// ==================== 统一字段注册表（tag 1-56） ====================
+// 业务字段 tag 1-21 ｜ 会话字段 tag 22-37 ｜ 协商字段 tag 38-56
+
+FieldRegistry {
+    @tag(1)  uint64            SeqNum              `通道序号（请求/回报各自独立，从 1 单调递增）`,
+    @tag(2)  uint64            ClOrdID             `SDK 订单号，当日唯一，<= 9,999,999,999`,
+    @tag(3)  uint64            OrigClOrdID         `被撤原订单号`,
+    @tag(4)  uint32            SecurityID          `证券代码（6 位代码整数值）`,
+    @tag(5)  uint8             Market              `市场 1=上交所 2=深交所`,
+    @tag(6)  uint8             Side                `买卖方向 1=买 2=卖`,
+    @tag(7)  uint8             OrdType             `订单类型 1=限价 2=对手方最优 3=本方最优 4=市转限 5=市转撤`,
+    @tag(8)  uint8             TimeInForce         `订单有效时间 0=当日有效`,
+    @tag(9)  uint32            AccountID           `柜台账户映射 ID，0=会话主账户`,
+    @tag(10) price             Price               `委托价格`,
+    @tag(11) quantity          OrderQty            `委托数量（股）`,
+    @tag(12) ntime             TransactTime        `交易所回报时间`,
+    @tag(13) uint8             ExecType            `执行类型 0=委托确认 4=撤单确认 8=委托拒绝`,
+    @tag(14) uint8             OrdStatus           `订单状态 0=新订单 1=部分成交 2=全部成交 4=已撤销 8=已拒绝`,
+    @tag(15) uint16            OrdRejReason        `委托拒绝码（分段见文档 §4.3）`,
+    @tag(16) uint16            CxlRejReason        `撤单拒绝码（分段见文档 §4.3）`,
+    @tag(17) uint64            ExecID              `柜台成交编号，当日唯一，去重依据`,
+    @tag(18) price             LastPx              `本次成交价`,
+    @tag(19) quantity          LastQty             `本次成交数量`,
+    @tag(20) quantity          CumQty              `累计成交数量`,
+    @tag(21) quantity          LeavesQty           `剩余数量`,
+    @tag(22) uint16            SessionStatus       `会话状态码（取值随消息，见各消息覆写）`,
+    @tag(23) uint16            HeartBtInt          `心跳间隔（秒）`,
+    @tag(24) string            Text                `文本说明`,
+    @tag(25) string            ClientID            `SDK / 策略实例标识`,
+    @tag(26) bytes             Token               `认证凭据`,
+    @tag(27) string            ClientVersion       `SDK 版本号`,
+    @tag(28) uint32            TradeDate           `当前交易日（YYYYMMDD 数值）`,
+    @tag(29) AccountBinding[]  AccountBindings     `账户绑定表`,
+    @tag(30) string            AccountCode         `股东代码`,
+    @tag(31) uint64            RefSeqNum           `被拒消息的序号`,
+    @tag(32) uint16            RefMsgType          `被拒消息类型`,
+    @tag(33) uint16            SessionRejectReason `1=未知 msg_type 2=schema 不匹配 3=body_length 超限 4=解码失败 5=未登录 6=非就绪状态`,
+    @tag(34) uint64            LastReportSeq       `0=无状态新会话；N>0=SDK 已连续应用的最大回报序号，请求从 N+1 补发`,
+    @tag(35) uint64            FromSeqNum          `补发回报序号起点`,
+    @tag(36) uint64            ToSeqNum            `柜台当前最大回报序号`,
+    @tag(37) uint64            LastRecvSeqNum      `本端在对向业务通道上已连续收到的最大序号`,
+    @tag(38) SchemaCap[]       SchemaCaps          `SDK 本地已编译 Schema 能力`,
+    @tag(39) uint16            SchemaId            `Schema 标识`,
+    @tag(40) uint16            VerMax              `SDK 支持的最高版本`,
+    @tag(41) uint16            VerMin              `SDK 支持的最低版本`,
+    @tag(42) bool              WantDefine          `TRUE = 请求应答附带 Schema 完整定义`,
+    @tag(43) NegotResult[]     NegotResults        `每条业务消息一项的协商结果`,
+    @tag(44) uint16            MsgType             `消息类型`,
+    @tag(45) uint8             EncodeMode          `1=FastPath 2=TLV 3=禁用`,
+    @tag(46) uint16            SchemaVer           `选定 Schema 版本`,
+    @tag(47) SchemaDefine[]    SchemaDefines       `Schema 定义列表（WantDefine=TRUE 时附带）`,
+    @tag(48) uint16            BlockLength         `FastPath 布局区长度`,
+    @tag(49) uint16            BitmapCap           `presence bitmap 容量（字节）`,
+    @tag(50) FieldDef[]        Fields              `字段定义列表`,
+    @tag(51) uint16            FieldTag            `字段 Tag`,
+    @tag(52) uint8             FieldTypeId         `FlexBin 类型 ID（0x01-0x0E）`,
+    @tag(53) uint16            FieldOffset         `FastPath 偏移`,
+    @tag(54) uint8             FieldSize           `字节长度（未知 Tag 凭此跳过）`,
+    @tag(55) uint8             FieldPresence       `0=必填 1=optional`,
+    @tag(56) string            FieldName           `诊断名（可选）`,
+    // 查询消息字段（Tag 60-69，M4a）
+    @tag(60) price             Available            `可用资金`,
+    @tag(61) price             Frozen               `冻结资金`,
+    @tag(62) price             TotalEquity          `总资金`,
+    @tag(63) string            Currency             `币种，缺省 CNY`,
+    @tag(64) bool              IsLast               `查询应答最后一条`,
+    @tag(65) quantity          TotalQty             `总持仓`,
+    @tag(66) quantity          FrozenQty            `冻结数量`,
+    @tag(67) price             CostPrice            `成本价`,
+    @tag(68) price             MarketPx             `最新行情价`,
+    @tag(69) price             PnL                  `浮动盈亏`,
+}
+
+// ==================== 嵌套 OBJECT 结构（字段仅引用注册表） ====================
+
+object AccountBinding {
+    AccountID,
+    Market,
+    AccountCode,
+}
+
+object SchemaCap {
+    SchemaId,
+    VerMax,
+    VerMin,
+}
+
+object NegotResult {
+    MsgType,
+    EncodeMode,
+    SchemaId,
+    SchemaVer `TLV/禁用时缺省`,
+}
+
+object FieldDef {
+    FieldTag,
+    FieldTypeId,
+    FieldOffset,
+    FieldSize,
+    FieldPresence,
+    FieldName,
+}
+
+object SchemaDefine {
+    SchemaId,
+    SchemaVer,
+    MsgType,
+    BlockLength,
+    BitmapCap,
+    Fields,
+}
+
+// ==================== 根帧 ====================
+
+root packet FbSdkBinary {
+    uint16 Magic `固定 0xF1E5，LE 线序 E5 F1`,
+    uint8 VersionMajor `FlexBin 协议主版本，不一致必须拒绝`,
+    uint8 VersionMinor `FlexBin 协议次版本`,
+    uint16 MsgTypeHeader `消息类型，分段见 counter-sdk-protocol.md §3.1`,
+    @lengthOf(Context, Body)
+    uint32 BodyLength `消息体长度 = Optional Context + Message Body，不含 Header 与 Trailer`,
+    uint16 Flags `bit0 压缩(预留=0) bit1 schema_id bit2 Delta(预留=0) bit3 CRC bit4 FastPath bit5-15 预留=0`,
+    @optional(Flags, 1)
+    varint SchemaIdCtx `Schema 标识；FastPath 业务消息必须携带`,
+    match MsgTypeHeader as Body {
+        0x0040 : NewOrderSingle,
+        0x0041 : OrderCancel,
+        0x0042 : OrderConfirm,
+        0x0043 : CancelReject,
+        0x0044 : Trade,
+        0x0046 : Logon,
+        0x0047 : LogonRsp,
+        0x0048 : Logout,
+        0x0049 : Heartbeat,
+        0x004A : ReportSync,
+        0x004B : ReportSyncRsp,
+        0x004C : Reject,
+        0x004D : SchemaNegotiate,
+        0x004E : SchemaNegotiateRsp,
+        0x0050 : QueryAccount,
+        0x0051 : QueryAccountRsp,
+        0x0052 : QueryPosition,
+        0x0053 : QueryPositionRsp,
+        0x0054 : QueryOrder,
+        0x0055 : QueryOrderRsp,
+        0x0056 : QueryTrade,
+        0x0057 : QueryTradeRsp,
+        // 0x0045 OrderReject 预留未定义
+    },
+    @optional(Flags, 3)
+    uint32 Checksum `CRC-32C（Castagnoli），覆盖 Trailer 之前全部字节`,
+}
+
+// ==================== 业务消息（FastPath） ====================
+
+@fastpath(schema_id=0x0101, schema_version=1, block_length=48)
+packet NewOrderSingle {
+    SeqNum `请求通道序号`,                       // @0
+    ClOrdID,                                     // @8
+    OrderQty,                                    // @16
+    Price `市价类订单填 0`,                       // @24
+    uint8[3] Reserved1 `填充，必须 0`,            // @33
+    SecurityID,                                  // @36
+    AccountID `必填，0 = 会话主账户`,             // @40
+    Market,                                      // @44
+    Side,                                        // @45
+    OrdType,                                     // @46
+    @optional(bit0) TimeInForce `缺省（bitmap bit0=0）= 当日有效`,  // @47
+}
+
+@fastpath(schema_id=0x0102, schema_version=1, block_length=40)
+packet OrderCancel {
+    SeqNum `请求通道序号`,                       // @0
+    ClOrdID `本撤单请求编号`,                     // @8
+    OrigClOrdID,                                 // @16
+    SecurityID,                                  // @24
+    AccountID `必填，0 = 会话主账户`,             // @28
+    Market,                                      // @32
+    Side `原订单方向，免柜台查缓存`,              // @33
+    uint8[6] Reserved1 `填充，必须 0`,            // @34
+}
+
+@fastpath(schema_id=0x0103, schema_version=1, block_length=64)
+packet OrderConfirm {
+    SeqNum `回报通道序号`,                       // @0
+    TransactTime,                                // @8
+    ClOrdID `撤单确认为撤单请求编号`,             // @16
+    @optional(bit0) OrigClOrdID `撤单确认时=被撤订单号`,  // @24
+    OrderQty,                                    // @32
+    LeavesQty,                                   // @40
+    @optional(bit1) OrdRejReason `ExecType=8 时有意义`,   // @48
+    ExecType,                                    // @50
+    OrdStatus,                                   // @51
+    SecurityID `回显`,                           // @52
+    Market `回显`,                               // @56
+    Side `回显`,                                 // @57
+    uint8[6] Reserved1 `填充，必须 0`,            // @58
+}
+
+@fastpath(schema_id=0x0104, schema_version=1, block_length=40)
+packet CancelReject {
+    SeqNum `回报通道序号`,                       // @0
+    TransactTime,                                // @8
+    ClOrdID `撤单请求编号`,                       // @16
+    OrigClOrdID `被撤订单号`,                     // @24
+    SecurityID `回显`,                           // @32
+    CxlRejReason,                                // @36
+    OrdStatus `原订单当前状态`,                   // @38
+    Market `回显`,                               // @39
+}
+
+@fastpath(schema_id=0x0105, schema_version=1, block_length=80)
+packet Trade {
+    SeqNum `回报通道序号`,                       // @0
+    TransactTime,                                // @8
+    ClOrdID,                                     // @16
+    ExecID,                                      // @24
+    LastQty,                                     // @32
+    CumQty,                                      // @40
+    LeavesQty,                                   // @48
+    LastPx,                                      // @56
+    uint8[3] Reserved1 `填充，必须 0`,            // @65
+    SecurityID `回显`,                           // @68
+    Market `回显`,                               // @72
+    Side `回显`,                                 // @73
+    OrdStatus `1=部分成交 2=全部成交`,            // @74
+    uint8[5] Reserved2 `尾部填充，必须 0`,        // @75
+}
+
+// ==================== 会话消息（TLV） ====================
+
+@tlv
+packet Logon {
+    ClientID,
+    Token,
+    HeartBtInt `建议心跳间隔，缺省 1`,
+    ClientVersion,
+    LastReportSeq,
+}
+
+@tlv
+packet LogonRsp {
+    SessionStatus `0=成功 1=认证失败 2=协议版本不兼容 3=交易日不符 4=重复登录 5=回报留存窗口不足`,
+    TradeDate,
+    HeartBtInt `生效心跳间隔，双向一致`,
+    AccountBindings,
+    Text `失败说明`,
+}
+
+@tlv
+packet Logout {
+    SessionStatus `0=主动退出 1=心跳超时 2=协议错误 3=柜台关闭 4=日切`,
+    Text,
+}
+
+@tlv
+packet Heartbeat {
+    LastRecvSeqNum,
+}
+
+@tlv
+packet ReportSync {
+    FromSeqNum `请求补发的回报序号起点`,
+}
+
+@tlv
+packet ReportSyncRsp {
+    SessionStatus `0=受理并立即开始补发 5=留存窗口不足`,
+    FromSeqNum `实际补发起点`,
+    ToSeqNum,
+    Text,
+}
+
+@tlv
+packet Reject {
+    RefSeqNum,
+    RefMsgType,
+    SessionRejectReason,
+    Text,
+}
+
+@tlv
+packet SchemaNegotiate {
+    SchemaCaps `空数组 = 全部请求 TLV 降级`,
+    WantDefine,
+}
+
+@tlv
+packet SchemaNegotiateRsp {
+    NegotResults,
+    SchemaDefines,
+    Text,
+}
+
+// ==================== 查询消息（0x0050-0x0057，TLV，M4a） ====================
+
+@tlv
+packet QueryAccount {
+    AccountID,
+}
+
+@tlv
+packet QueryAccountRsp {
+    SessionStatus,
+    AccountID,
+    Market,
+    Available,
+    Frozen,
+    TotalEquity,
+    Currency,
+    IsLast,
+    Text,
+}
+
+@tlv
+packet QueryPosition {
+    AccountID,
+    SecurityID,
+}
+
+@tlv
+packet QueryPositionRsp {
+    SessionStatus,
+    AccountID,
+    SecurityID,
+    Market,
+    TotalQty,
+    LeavesQty,
+    FrozenQty,
+    CostPrice,
+    MarketPx,
+    PnL,
+    IsLast,
+}
+
+@tlv
+packet QueryOrder {
+    ClOrdID,
+}
+
+@tlv
+packet QueryOrderRsp {
+    SessionStatus,
+    ClOrdID,
+    SecurityID,
+    Market,
+    Side,
+    OrdStatus,
+    Price,
+    OrderQty,
+    CumQty,
+    LeavesQty,
+    TransactTime,
+    IsLast,
+}
+
+@tlv
+packet QueryTrade {
+    ClOrdID,
+    ExecID,
+}
+
+@tlv
+packet QueryTradeRsp {
+    SessionStatus,
+    ClOrdID,
+    ExecID,
+    SecurityID,
+    Market,
+    Side,
+    LastPx,
+    LastQty,
+    TransactTime,
+    IsLast,
+}
