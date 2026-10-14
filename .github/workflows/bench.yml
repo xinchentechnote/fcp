@@ -1,0 +1,93 @@
+name: bench
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "flexbin/**"
+      - "fcp-proto/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "scripts/bench_summary.py"
+      - ".github/workflows/bench.yml"
+  pull_request:
+    paths:
+      - "flexbin/**"
+      - "fcp-proto/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "scripts/bench_summary.py"
+      - ".github/workflows/bench.yml"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+# 性能为信息性指标（与 ci.yml 的性能冒烟同一哲学，不设阈值门禁）：
+# * 每次运行产出 Job Summary 表格与 criterion 数据 artifact
+# * push 到 main 时保存基线（actions/cache），PR 上用 critcmp 与基线对比
+# * 共享 runner 噪声大，对比结果仅供定位回归，不阻塞合并
+jobs:
+  benchmark:
+    # 固定单平台，保证数字横向可比
+    name: benchmark (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@1.92
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .
+
+      - name: 还原 main 基线（PR 对比用）
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: ./target/criterion
+          key: bench-baseline-main-${{ github.event.pull_request.base.sha }}
+          restore-keys: |
+            bench-baseline-main-
+
+      - name: 运行基准（PR 存基线 pr，main 存基线 main）
+        run: >
+          cargo bench -p fcp-proto --bench proto_bench --
+          --save-baseline ${{ github.event_name == 'pull_request' && 'pr' || 'main' }}
+
+      - name: 汇总结果到 Job Summary
+        run: python3 scripts/bench_summary.py target/criterion >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 与 main 基线对比（信息性）
+        if: github.event_name == 'pull_request'
+        run: |
+          if compgen -G "target/criterion/*/main/estimates.json" > /dev/null \
+            || compgen -G "target/criterion/*/*/main/estimates.json" > /dev/null; then
+            cargo install critcmp --locked
+            {
+              echo "## 与 main 基线对比（critcmp）"
+              echo
+              echo '```'
+              critcmp main pr
+              echo '```'
+              echo
+              echo "> 共享 runner 噪声较大，±5% 以内视为持平。"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "> 暂无 main 基线，跳过对比（push 到 main 后自动生成）" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 上传 criterion 数据
+        uses: actions/upload-artifact@v4
+        with:
+          name: criterion-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('main-{0}', github.sha) }}
+          path: ./target/criterion
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: 保存 main 基线（供 PR 对比）
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: ./target/criterion
+          key: bench-baseline-main-${{ github.sha }}

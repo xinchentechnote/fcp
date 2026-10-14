@@ -7,3 +7,13 @@ license.workspace = true
 
 [dependencies]
 flexbin = { path = "../flexbin", version = "0.3.0" }
+
+[dev-dependencies]
+# 基准只用命令行输出与 JSON 结果（estimates.json），关掉 rayon/plotters 缩小依赖树
+criterion = { version = "0.8", default-features = false, features = [
+    "cargo_bench_support",
+] }
+
+[[bench]]
+name = "proto_bench"
+harness = false

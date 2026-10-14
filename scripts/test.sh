@@ -4,22 +4,29 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-echo "=== 1/5 rustfmt ==="
+echo "=== 1/6 rustfmt ==="
 cargo fmt --all --check
 
-echo "=== 2/5 clippy ==="
+echo "=== 2/6 clippy ==="
 cargo clippy --workspace --all-targets -- -D warnings
 
-echo "=== 3/5 cargo test ==="
+echo "=== 3/6 cargo test ==="
 cargo test --workspace
 
-echo "=== 4/5 check-fbdl（DSL ↔ Rust 对拍） ==="
+echo "=== 4/6 check-fbdl（DSL ↔ Rust 对拍） ==="
 cargo run -p xtask -- check-fbdl
 
 if [ "${1:-}" = "--smoke" ]; then
-    echo "=== 5/5 性能冒烟（信息性输出，不设阈值） ==="
+    echo "=== 5/6 性能冒烟（信息性输出，不设阈值） ==="
     cargo test --release -p fcp-proto --test smoke -- --ignored --nocapture
 else
-    echo "=== 5/5 跳过性能冒烟（--smoke 开启） ==="
+    echo "=== 5/6 跳过性能冒烟（--smoke 开启） ==="
+fi
+if [ "${1:-}" = "--bench" ]; then
+    echo "=== 6/6 criterion 基准（快参数，结果仅本地参考） ==="
+    cargo bench -p fcp-proto --bench proto_bench -- \
+        --sample-size 20 --warm-up-time 1 --measurement-time 2
+else
+    echo "=== 6/6 跳过 criterion 基准（--bench 开启） ==="
 fi
 echo "ALL GREEN"
