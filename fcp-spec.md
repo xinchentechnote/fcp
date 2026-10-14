@@ -2,10 +2,6 @@
 ## FCP Protocol Specification v0.3-draft（FlexBin Counter Protocol）
 
 > FlexBin Counter Protocol —— 柜台 / Trader SDK 间证券交易接口
->
-> 命名说明：本协议原名「FB-SDK 协议」，现更名 **FCP**；FB-SDK 一词保留给基于本协议的
-> 客户端 SDK（fbsdk-rt / fbsdk-ffi，CTP-like Api/Spi）。工程资产（fbsdk-proto crate、
-> fbsdk_bin_v0.3.fbdl）的改名待下一版本统一执行，本文先行统一文档口径。
 
 底层编码遵循 [design.md](design.md)（FlexBin v1.0-draft2）。
 
@@ -16,7 +12,7 @@
 FCP 是券商极速柜台（Counter）与其 Trader SDK 之间的内部交易协议：
 
 ```
-+-----------+  FB-SDK   +----------+  SSE Bin /  +------------+
++-----------+   FCP     +----------+  SSE Bin /  +------------+
 | 策略/SDK  | <-------> |  极速柜台 |  SZSE Bin   | 沪深交易所   |
 +-----------+  (本协议)  +----------+ <--------> +------------+
 ```
@@ -113,7 +109,7 @@ u8[4] presence bitmap
 
 ### 4.2 OrdType 到两市订单类型映射（柜台执行）
 
-| FB-SDK | 含义 | 上交所 OrdType | 深交所 OrdType |
+| FCP | 含义 | 上交所 OrdType | 深交所 OrdType |
 | ------ | ---- | -------------- | -------------- |
 | 1 | 限价 | 2 | 2 |
 | 2 | 对手方最优 | 5 | 市价类（经 StopPx/MinQty/MaxPriceLevels/TimeInForce 组合表达，映射表见附录，待核） |

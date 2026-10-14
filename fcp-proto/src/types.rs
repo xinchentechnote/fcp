@@ -1,4 +1,4 @@
-//! 语义 newtype 与枚举（counter-sdk-protocol.md §4）。
+//! 语义 newtype 与枚举（fcp-spec.md §4）。
 //!
 //! 枚举解码保留未知原始值（`Other`）——前向兼容：新版对端新增枚举值不致解码失败。
 
@@ -113,7 +113,7 @@ raw_enum!(
         BestFiveThenLimit = 4,  // 最优五档即时成交剩余转限价（市转限）
         ImmediateOrCancel = 5,  // 即时成交剩余撤销（市转撤）
     },
-    "订单类型（FB-SDK 统一枚举，柜台映射两市取值，§4.2）"
+    "订单类型（FCP 统一枚举，柜台映射两市取值，§4.2）"
 );
 raw_enum!(
     TimeInForce,

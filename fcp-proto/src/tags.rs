@@ -1,4 +1,4 @@
-//! 全局 Tag 注册表（counter-sdk-protocol.md §11.1，与 fbsdk_bin_v0.3.fbdl FieldRegistry 对拍锁定）。
+//! 全局 Tag 注册表（fcp-spec.md §11.1，与 fbsdk_bin_v0.3.fbdl FieldRegistry 对拍锁定）。
 //!
 //! 规则（FlexBin §13）：tag 永不复用、语义不得变更。
 //! 业务 1-21 ｜ 会话 22-37 ｜ 协商 38-56。

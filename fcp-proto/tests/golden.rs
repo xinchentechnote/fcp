@@ -1,4 +1,4 @@
-//! 规范示例帧 golden bytes 测试（counter-sdk-protocol.md §8 / §9.9 / §9.10.3）。
+//! 规范示例帧 golden bytes 测试（fcp-spec.md §8 / §9.9 / §9.10.3）。
 //!
 //! 三条帧字节均已在协议文档侧逐字段核验——实现与规范的硬绑定。
 

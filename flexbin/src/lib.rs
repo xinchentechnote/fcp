@@ -6,7 +6,7 @@
 //! * 双编码模式：TLV（自描述，§8-§10）与 FastPath（定长布局，§11）
 //! * 全部同步、零外部依赖；热路径无分配
 //!
-//! 本 crate 与具体业务协议无关；FB-SDK 消息层见 `fcp-proto`。
+//! 本 crate 与具体业务协议无关；FCP 消息层见 `fcp-proto`。
 
 #![forbid(unsafe_code)]
 

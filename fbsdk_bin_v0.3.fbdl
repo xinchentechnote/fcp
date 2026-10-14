@@ -1,11 +1,11 @@
-// FB-SDK（FlexBin 柜台交易 SDK 协议）二进制 DSL（注册表驱动版）
-// 文件后缀 .fbdl = FlexBin Definition Language（区别于 reference/*.pdsl——后者为 SBE 协议专用 DSL）
-// 基于 counter-sdk-protocol.md v0.3-draft，底层编码为 FlexBin v1.0-draft2（design.md）
+// FCP（FlexBin 柜台交易协议）二进制 DSL（注册表驱动版）
+// 文件后缀 .fbdl = FlexBin Definition Language
+// 基于 fcp-spec.md v0.3-draft，底层编码为 FlexBin v1.0-draft2（design.md）
 //
-// 相对 reference/*.pdsl（sse_bin / szse_bin，SBE DSL）语法的扩展：
+// 本 DSL 相对通用 SBE 风格 DSL 的语法扩展：
 //   1. options.Varint = "leb128"        —— Tag / Length / schema_id 等 varint 字段为 LEB128 编码
 //   2. FieldRegistry                     —— 统一字段注册表：tag / type / name 全局唯一定义，
-//                                          与 counter-sdk-protocol.md §11.1 严格一致；
+//                                          与 fcp-spec.md §11.1 严格一致；
 //                                          消息体内仅按名引用（引用行可覆写文档注释）；
 //                                          演进规则：tag 永不复用、type 不得变更（FlexBin §13）
 //   3. @fastpath(schema_id, schema_version, block_length) / @tlv 包注解
@@ -157,7 +157,7 @@ root packet FbSdkBinary {
     uint16 Magic `固定 0xF1E5，LE 线序 E5 F1`,
     uint8 VersionMajor `FlexBin 协议主版本，不一致必须拒绝`,
     uint8 VersionMinor `FlexBin 协议次版本`,
-    uint16 MsgTypeHeader `消息类型，分段见 counter-sdk-protocol.md §3.1`,
+    uint16 MsgTypeHeader `消息类型，分段见 fcp-spec.md §3.1`,
     @lengthOf(Context, Body)
     uint32 BodyLength `消息体长度 = Optional Context + Message Body，不含 Header 与 Trailer`,
     uint16 Flags `bit0 压缩(预留=0) bit1 schema_id bit2 Delta(预留=0) bit3 CRC bit4 FastPath bit5-15 预留=0`,

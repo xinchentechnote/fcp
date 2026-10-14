@@ -1,6 +1,6 @@
 //! # fcp-proto
 //!
-//! FB-SDK v0.3-draft 柜台交易 SDK 协议消息层（手写实现，见 rust-design.md §4）。
+//! FCP v0.3-draft 柜台交易协议消息层。
 //!
 //! * 业务消息（0x0040-0x0044）：FastPath 主模式 + TLV 协商降级模式，全 `Copy` 零分配解码
 //! * 会话消息（0x0046-0x004E）：TLV 模式，借用解码
