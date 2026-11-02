@@ -487,7 +487,8 @@ ReportSyncRsp（柜台 → SDK）：
 ### 9.9 查询消息（0x0050-0x0057，TLV 模式，M4a）
 
 查询均为冷路径（SDK 发起→柜台冷线程快照读→TLV 编码），不影响热路径。
-应答可能多条；最后一条以 IsLast=TRUE 标记。
+应答可能多条；最后一条以 IsLast=TRUE 标记。无匹配数据时也必须返回一条终止应答：
+`SessionStatus=1`、`IsLast=TRUE`，其余业务字段填零值并由 SDK 忽略。
 
 #### QueryAccount / QueryAccountRsp
 
@@ -501,7 +502,7 @@ QueryAccountRsp（0x0051）：
 
 | Tag | 字段 | 类型 | 必填 | 语义 |
 | --- | ---- | ---- | ---- | ---- |
-| 22 | SessionStatus | U16 | ✔ | 0=成功 |
+| 22 | SessionStatus | U16 | ✔ | 0=成功 1=无匹配数据（终止应答） |
 | 9 | AccountID | U32 | ✔ | 账户 |
 | 5 | Market | U8 | ✔ | 市场 |
 | 60 | Available | DECIMAL | ✔ | 可用资金 |
@@ -523,7 +524,7 @@ QueryPositionRsp（0x0053）：
 
 | Tag | 字段 | 类型 | 必填 | 语义 |
 | --- | ---- | ---- | ---- | ---- |
-| 22 | SessionStatus | U16 | ✔ | 0=成功 |
+| 22 | SessionStatus | U16 | ✔ | 0=成功 1=无匹配数据（终止应答） |
 | 9 | AccountID | U32 | ✔ | 账户 |
 | 4 | SecurityID | U32 | ✔ | 证券 |
 | 5 | Market | U8 | ✔ | 市场 |
@@ -547,7 +548,7 @@ QueryOrderRsp（0x0055）：
 
 | Tag | 字段 | 类型 | 必填 | 语义 |
 | --- | ---- | ---- | ---- | ---- |
-| 22 | SessionStatus | U16 | ✔ | 0=成功 |
+| 22 | SessionStatus | U16 | ✔ | 0=成功 1=无匹配数据（终止应答） |
 | 2 | ClOrdID | U64 | ✔ | 订单号 |
 | 4 | SecurityID | U32 | ✔ | 证券 |
 | 5 | Market | U8 | ✔ | 市场 |
@@ -573,7 +574,7 @@ QueryTradeRsp（0x0057）：
 
 | Tag | 字段 | 类型 | 必填 | 语义 |
 | --- | ---- | ---- | ---- | ---- |
-| 22 | SessionStatus | U16 | ✔ | 0=成功 |
+| 22 | SessionStatus | U16 | ✔ | 0=成功 1=无匹配数据（终止应答） |
 | 2 | ClOrdID | U64 | ✔ | 订单号 |
 | 17 | ExecID | U64 | ✔ | 成交编号 |
 | 4 | SecurityID | U32 | ✔ | 证券 |
